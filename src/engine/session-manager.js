@@ -196,6 +196,8 @@ class WhatsAppSession {
           : Number(msg.messageTimestamp) || Math.floor(Date.now() / 1000),
       type: mediaData?.type || (rawType.includes("text") || rawType === "conversation" ? "text" : rawType),
       pushName: msg.pushName || null,
+      // contatos novos chegam como "@lid" (sem número); o número real vem no jid alternativo
+      jidAlt: msg.key.remoteJidAlt || msg.key.senderPn || null,
       participant: msg.key.participant || null,
       text: text || mediaData?.caption || "",
       mediaUrl: mediaData?.mediaUrl || null,
@@ -240,7 +242,7 @@ class WhatsAppSession {
   async enviarWebhook(parsed) {
     const url = process.env.WEBHOOK_URL;
     if (!url) return;
-    if (!parsed || !parsed.jid || parsed.jid.endsWith("@g.us") || parsed.jid.endsWith("@newsletter")) return;
+    if (!parsed || !parsed.jid || parsed.jid.endsWith("@g.us") || parsed.jid.endsWith("@newsletter") || parsed.jid.endsWith("@broadcast")) return;
     // histórico antigo que o WhatsApp manda ao conectar: só repassa o das últimas 48 h
     if (parsed.timestamp && Date.now() / 1000 - parsed.timestamp > 48 * 3600) return;
     const base = (process.env.PUBLIC_URL || "").replace(/\/+$/, "");
