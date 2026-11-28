@@ -214,6 +214,7 @@ class WhatsAppSession {
     }
 
     this.recentMessages.push({ ...parsed, _ingestedAt: Date.now() });
+    this.enviarWebhook(parsed).catch(() => {});
     if (this.recentMessages.length > this.MAX_RECENT)
       this.recentMessages.splice(0, this.recentMessages.length - this.MAX_RECENT);
 
@@ -231,6 +232,37 @@ class WhatsAppSession {
     if (!parsed.fromMe) existing.unreadCount++;
     if (msg.pushName && !existing.displayName) existing.displayName = msg.pushName;
     this.chatsMap.set(jid, existing);
+  }
+
+  // ─── Webhook (robô do MetalOrça, 28/11/2026) ─────────────────
+  // Com WEBHOOK_URL definido, toda mensagem (recebida e enviada) vai para o site, que guarda e decide.
+  // Sem a variável, nada muda (o motor continua igual ao de antes).
+  async enviarWebhook(parsed) {
+    const url = process.env.WEBHOOK_URL;
+    if (!url) return;
+    if (!parsed || !parsed.jid || parsed.jid.endsWith("@g.us") || parsed.jid.endsWith("@newsletter")) return;
+    // histórico antigo que o WhatsApp manda ao conectar: só repassa o das últimas 48 h
+    if (parsed.timestamp && Date.now() / 1000 - parsed.timestamp > 48 * 3600) return;
+    const base = (process.env.PUBLIC_URL || "").replace(/\/+$/, "");
+    const corpo = {
+      sessionId: this.sessionId,
+      ...parsed,
+      mediaUrl: parsed.mediaUrl && base && parsed.mediaUrl.startsWith("/") ? base + parsed.mediaUrl : parsed.mediaUrl,
+    };
+    for (let tentativa = 1; tentativa <= 3; tentativa++) {
+      try {
+        const r = await fetchT(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-robo-segredo": process.env.WEBHOOK_SEGREDO || "" },
+          body: JSON.stringify(corpo),
+        }, 15000);
+        if (r.ok) return;
+        console.error(`[session:${this.sessionId}][webhook] HTTP ${r.status}`);
+      } catch (err) {
+        console.error(`[session:${this.sessionId}][webhook] erro:`, err.message);
+      }
+      await new Promise((ok) => setTimeout(ok, tentativa * 2000));
+    }
   }
 
   // ─── Chamar automação (decide) ────────────────────────────────

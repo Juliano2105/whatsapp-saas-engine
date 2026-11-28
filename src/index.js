@@ -12,6 +12,16 @@ import { sessionManager, MEDIA_BASE_DIR } from "./engine/session-manager.js";
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "50mb" }));
+// Com ENGINE_TOKEN definido (motor do robô do MetalOrça, 28/11/2026), toda rota pede o header
+// x-engine-token (ou ?token= para imagens/QR). Sem a variável, nada muda.
+app.use((req, res, next) => {
+  const token = process.env.ENGINE_TOKEN;
+  if (!token) return next();
+  if (/\/health$/.test(req.path)) return next();
+  const veio = req.get("x-engine-token") || req.query.token;
+  if (veio === token) return next();
+  res.status(401).json({ ok: false, error: "nao_autorizado" });
+});
 app.use("/media", express.static(MEDIA_BASE_DIR));
 
 async function getSession(req, res) {
